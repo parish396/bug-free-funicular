@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PROOF//BOARD — Approval Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#080a14;
+    --bg-2:#0d1122;
+    --panel:#10142a;
+    --panel-hi:#161b38;
+    --line:rgba(157,110,255,0.22);
+    --line-bright:rgba(157,110,255,0.55);
+    --cyan:#4fd8e8;
+    --violet:#9d6eff;
+    --amber:#ffb347;
+    --mint:#3fe0a5;
+    --red:#ff6b7a;
+    --text:#e7ebfb;
+    --text-dim:#8891b5;
+    --radius:3px;
+  }
+  *{box-sizing:border-box;}
+  ::selection{background:var(--violet); color:#080a14;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse at 15% -10%, rgba(157,110,255,0.14), transparent 45%),
+      radial-gradient(ellipse at 100% 10%, rgba(79,216,232,0.10), transparent 40%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    position:relative;
+    overflow-x:hidden;
+  }
+  /* faint structural grid, atmosphere only */
+  body::before{
+    content:'';
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(rgba(157,110,255,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(157,110,255,0.05) 1px, transparent 1px);
+    background-size:44px 44px;
+    pointer-events:none;
+    z-index:0;
+    mask-image:radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
+  }
+  /* sweeping scanline across the whole viewport */
+  .scan{
+    position:fixed; left:0; right:0; top:0;
+    height:2px;
+    background:linear-gradient(90deg, transparent, var(--cyan), var(--violet), transparent);
+    opacity:0.6;
+    animation:sweep 7s linear infinite;
+    z-index:1;
+    pointer-events:none;
+  }
+  @keyframes sweep{
+    0%{ transform:translateY(-10px); opacity:0; }
+    5%{ opacity:0.7; }
+    95%{ opacity:0.7; }
+    100%{ transform:translateY(100vh); opacity:0; }
+  }
+
+  .wrap{
+    max-width:1200px;
+    margin:0 auto;
+    padding:40px 24px 90px;
+    position:relative;
+    z-index:2;
+  }
+
+  header.top{
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:16px;
+    margin-bottom:8px;
+    border-bottom:1px solid var(--line);
+    padding-bottom:22px;
+  }
+  .eyebrow{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;
+    letter-spacing:0.28em;
+    text-transform:uppercase;
+    color:var(--cyan);
+    margin:0 0 10px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .eyebrow .dot{
+    width:6px; height:6px; border-radius:50%;
+    background:var(--mint);
+    box-shadow:0 0 8px var(--mint), 0 0 2px var(--mint);
+    animation:pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%,100%{opacity:1; transform:scale(1);}
+    50%{opacity:0.4; transform:scale(0.7);}
+  }
+  h1{
+    font-family:'Orbitron',sans-serif;
+    font-weight:700;
+    font-size:32px;
+    letter-spacing:0.02em;
+    margin:0;
+    color:var(--text);
+    text-shadow:0 0 24px rgba(157,110,255,0.35);
+  }
+  h1 span{color:var(--violet);}
+  .sub{
+    font-size:12.5px;
+    font-family:'JetBrains Mono',monospace;
+    color:var(--text-dim);
+    max-width:340px;
+    text-align:right;
+    line-height:1.6;
+  }
+
+  .layout{
+    display:grid;
+    grid-template-columns:270px 1fr;
+    gap:26px;
+    margin-top:32px;
+    align-items:start;
+  }
+  @media (max-width:840px){ .layout{grid-template-columns:1fr;} }
+
+  /* ---- HUD panel shell w/ corner brackets ---- */
+  .hud{
+    position:relative;
+    background:linear-gradient(180deg, var(--panel), var(--panel-hi));
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:20px;
+  }
+  .hud::before, .hud::after,
+  .hud .br-tr, .hud .br-bl{
+    content:'';
+    position:absolute;
+    width:14px; height:14px;
+    pointer-events:none;
+  }
+  .hud::before{ top:-1px; left:-1px; border-top:2px solid var(--cyan); border-left:2px solid var(--cyan); }
+  .hud::after{ bottom:-1px; right:-1px; border-bottom:2px solid var(--violet); border-right:2px solid var(--violet); }
+  .hud .br-tr{ top:-1px; right:-1px; border-top:2px solid var(--violet); border-right:2px solid var(--violet); }
+  .hud .br-bl{ bottom:-1px; left:-1px; border-bottom:2px solid var(--cyan); border-left:2px solid var(--cyan); }
+
+  /* ---- sidebar: approver console ---- */
+  .console{ position:sticky; top:24px; }
+  .console h2{
+    font-family:'Orbitron',sans-serif;
+    font-size:13.5px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    margin:0 0 4px;
+    color:var(--cyan);
+  }
+  .console .hint{
+    font-size:11.5px;
+    color:var(--text-dim);
+    margin:0 0 16px;
+    line-height:1.5;
+    font-family:'JetBrains Mono',monospace;
+  }
+  #contactList{
+    list-style:none; margin:0 0 16px; padding:0;
+    display:flex; flex-direction:column; gap:7px;
+    max-height:320px; overflow-y:auto;
+  }
+  .contact-row{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding:9px 11px;
+    background:rgba(79,216,232,0.05);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    font-size:13px;
+  }
+  .contact-row .who{min-width:0;}
+  .contact-row .name{font-weight:600; color:var(--text);}
+  .contact-row .email{
+    display:block; color:var(--text-dim); font-size:11px;
+    font-family:'JetBrains Mono',monospace;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .icon-btn{
+    background:none; border:none; cursor:pointer;
+    color:var(--text-dim); font-size:14px; line-height:1; padding:4px;
+  }
+  .icon-btn:hover{color:var(--red);}
+  .empty-note{
+    font-size:12px; color:var(--text-dim); font-style:italic; padding:6px 2px;
+    font-family:'JetBrains Mono',monospace;
+  }
+  .add-contact{
+    display:flex; flex-direction:column; gap:8px;
+    border-top:1px dashed var(--line);
+    padding-top:14px;
+  }
+
+  input, textarea{
+    font-family:'Inter',sans-serif;
+    font-size:13px;
+    padding:9px 11px;
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    background:rgba(8,10,20,0.6);
+    color:var(--text);
+    width:100%;
+  }
+  input::placeholder, textarea::placeholder{ color:var(--text-dim); }
+  input:focus, textarea:focus{
+    outline:none;
+    border-color:var(--cyan);
+    box-shadow:0 0 0 3px rgba(79,216,232,0.15);
+  }
+
+  button{ font-family:'Inter',sans-serif; cursor:pointer; }
+  .btn{
+    border:1px solid transparent;
+    border-radius:var(--radius);
+    padding:10px 15px;
+    font-size:12.5px;
+    font-weight:600;
+    letter-spacing:0.02em;
+    cursor:pointer;
+    transition:all .15s ease;
+  }
+  .btn-primary{
+    background:linear-gradient(135deg, var(--violet), #7c4dff);
+    color:#0a0d1c;
+    box-shadow:0 0 0 rgba(157,110,255,0);
+  }
+  .btn-primary:hover{ box-shadow:0 0 18px rgba(157,110,255,0.5); transform:translateY(-1px); }
+  .btn-cyan{
+    background:linear-gradient(135deg, var(--cyan), #38bcd0);
+    color:#06121a;
+  }
+  .btn-cyan:hover{ box-shadow:0 0 18px rgba(79,216,232,0.45); transform:translateY(-1px); }
+  .btn-ghost{
+    background:transparent; color:var(--text);
+    border:1px solid var(--line);
+  }
+  .btn-ghost:hover{ border-color:var(--cyan); color:var(--cyan); }
+  .btn-block{ width:100%; }
+
+  /* ---- main board ---- */
+  .board-head{
+    display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:18px;
+  }
+  .board-head h2{
+    font-family:'Orbitron',sans-serif;
+    font-size:15px;
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+    margin:0;
+    color:var(--text);
+  }
+  .board-head h2 .count{
+    font-family:'JetBrains Mono',monospace;
+    color:var(--text-dim);
+    font-size:12px;
+    margin-left:8px;
+    text-transform:none;
+    letter-spacing:0;
+  }
+
+  #posterGrid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
+    gap:22px;
+  }
+
+  .ticket{
+    position:relative;
+    background:linear-gradient(180deg, var(--panel), var(--panel-hi));
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    overflow:hidden;
+    transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+  }
+  .ticket:hover{
+    transform:translateY(-4px);
+    border-color:var(--line-bright);
+    box-shadow:0 14px 34px rgba(0,0,0,0.45), 0 0 0 1px rgba(157,110,255,0.15);
+  }
+  .ticket::before, .ticket::after{
+    content:''; position:absolute; width:12px; height:12px; pointer-events:none;
+  }
+  .ticket::before{ top:8px; left:8px; border-top:2px solid var(--cyan); border-left:2px solid var(--cyan); opacity:0.8; }
+  .ticket::after{ top:8px; right:8px; border-top:2px solid var(--violet); border-right:2px solid var(--violet); opacity:0.8; }
+
+  .ticket .thumb-wrap{ position:relative; }
+  .ticket .thumb{
+    width:100%;
+    aspect-ratio:4/3;
+    object-fit:cover;
+    display:block;
+    background:#0a0d1c;
+    filter:saturate(1.05) contrast(1.03);
+  }
+  .ticket .thumb-wrap::after{
+    content:'';
+    position:absolute; inset:0;
+    background:linear-gradient(180deg, rgba(8,10,20,0) 60%, rgba(8,10,20,0.65) 100%);
+    pointer-events:none;
+  }
+
+  .stamp{
+    position:absolute;
+    top:10px; left:50%;
+    transform:translateX(-50%);
+    font-family:'JetBrains Mono',monospace;
+    font-size:10px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    padding:5px 11px;
+    border-radius:20px;
+    display:flex; align-items:center; gap:6px;
+    z-index:2;
+    backdrop-filter:blur(6px);
+    border:1px solid;
+  }
+  .stamp .sdot{ width:6px; height:6px; border-radius:50%; }
+  .stamp.draft{ background:rgba(136,145,181,0.18); color:var(--text-dim); border-color:rgba(136,145,181,0.4); }
+  .stamp.draft .sdot{ background:var(--text-dim); }
+  .stamp.sent{ background:rgba(255,179,71,0.15); color:var(--amber); border-color:rgba(255,179,71,0.5); }
+  .stamp.sent .sdot{ background:var(--amber); box-shadow:0 0 6px var(--amber); animation:pulse 1.6s ease-in-out infinite; }
+  .stamp.approved{ background:rgba(63,224,165,0.15); color:var(--mint); border-color:rgba(63,224,165,0.5); }
+  .stamp.approved .sdot{ background:var(--mint); box-shadow:0 0 6px var(--mint); }
+  .stamp.rejected{ background:rgba(255,107,122,0.15); color:var(--red); border-color:rgba(255,107,122,0.5); }
+  .stamp.rejected .sdot{ background:var(--red); box-shadow:0 0 6px var(--red); }
+
+  .stub{ padding:14px 15px 16px; }
+  .stub .title{
+    font-family:'Orbitron',sans-serif;
+    font-weight:600;
+    font-size:14.5px;
+    margin:0 0 5px;
+    line-height:1.3;
+    color:var(--text);
+  }
+  .stub .meta{
+    font-family:'JetBrains Mono',monospace;
+    font-size:10px;
+    letter-spacing:0.04em;
+    color:var(--text-dim);
+    margin:0 0 10px;
+  }
+  .stub .notes{
+    font-size:12.5px;
+    color:var(--text-dim);
+    margin:0 0 12px;
+    line-height:1.45;
+    max-height:38px;
+    overflow:hidden;
+  }
+  .stub .actions{ display:flex; gap:6px; flex-wrap:wrap; }
+  .stub .actions button{ font-size:11.5px; padding:8px 11px; }
+
+  .empty-board{
+    grid-column:1/-1;
+    text-align:center;
+    padding:80px 20px;
+    color:var(--text-dim);
+    font-size:13px;
+    font-family:'JetBrains Mono',monospace;
+  }
+  .empty-board .big{
+    font-family:'Orbitron',sans-serif;
+    font-size:19px;
+    color:var(--text);
+    margin-bottom:10px;
+    letter-spacing:0.03em;
+  }
+
+  /* ---- modal ---- */
+  .overlay{
+    position:fixed; inset:0;
+    background:rgba(4,5,12,0.72);
+    backdrop-filter:blur(3px);
+    display:none;
+    align-items:center; justify-content:center;
+    z-index:50;
+    padding:20px;
+  }
+  .overlay.show{ display:flex; }
+  .modal{
+    position:relative;
+    background:linear-gradient(180deg, var(--panel), var(--panel-hi));
+    border:1px solid var(--line-bright);
+    color:var(--text);
+    width:100%;
+    max-width:440px;
+    border-radius:var(--radius);
+    padding:26px;
+    max-height:88vh;
+    overflow-y:auto;
+    box-shadow:0 0 60px rgba(157,110,255,0.15);
+  }
+  .modal::before, .modal::after{
+    content:''; position:absolute; width:16px; height:16px; pointer-events:none;
+  }
+  .modal::before{ top:-1px; left:-1px; border-top:2px solid var(--cyan); border-left:2px solid var(--cyan); }
+  .modal::after{ bottom:-1px; right:-1px; border-bottom:2px solid var(--violet); border-right:2px solid var(--violet); }
+
+  .modal h3{
+    font-family:'Orbitron',sans-serif;
+    margin:0 0 5px;
+    font-size:17px;
+    letter-spacing:0.03em;
+    color:var(--text);
+  }
+  .modal .modal-sub{
+    font-size:12px;
+    font-family:'JetBrains Mono',monospace;
+    color:var(--text-dim);
+    margin:0 0 18px;
+    line-height:1.5;
+  }
+  .field{ margin-bottom:13px; }
+  .field label{
+    display:block;
+    font-family:'JetBrains Mono',monospace;
+    font-size:10.5px;
+    font-weight:600;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    color:var(--cyan);
+    margin-bottom:6px;
+  }
+  .modal-actions{ display:flex; gap:8px; justify-content:flex-end; margin-top:20px; }
+  .preview-thumb{
+    width:100%; max-height:180px; object-fit:contain;
+    background:#05060d;
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    margin-bottom:12px;
+  }
+  .check-list{
+    display:flex; flex-direction:column; gap:7px;
+    max-height:180px; overflow-y:auto;
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:9px 11px;
+    margin-bottom:12px;
+    background:rgba(8,10,20,0.4);
+  }
+  .check-row{ display:flex; align-items:center; gap:8px; font-size:13px; }
+  .check-row input[type=checkbox]{
+    width:15px; height:15px; accent-color:var(--violet); flex-shrink:0;
+  }
+
+  .toast{
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:var(--panel-hi);
+    border:1px solid var(--line-bright);
+    color:var(--text);
+    padding:12px 20px;
+    border-radius:var(--radius);
+    font-size:12.5px;
+    font-family:'JetBrains Mono',monospace;
+    box-shadow:0 10px 30px rgba(0,0,0,0.5), 0 0 20px rgba(157,110,255,0.2);
+    z-index:60;
+    opacity:0; pointer-events:none;
+    transition:opacity .2s ease;
+  }
+  .toast.show{ opacity:1; }
+  .loading-note{
+    color:var(--text-dim); font-size:13px; padding:20px 0;
+    font-family:'JetBrains Mono',monospace;
+    grid-column:1/-1;
+  }
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+  ::-webkit-scrollbar-thumb{ background:var(--line-bright); border-radius:4px; }
+</style>
+</head>
+<body>
+<div class="scan"></div>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <p class="eyebrow"><span class="dot"></span>System online — proof board v2</p>
+      <h1>POSTER<span>//</span>APPROVALS</h1>
+    </div>
+    <p class="sub">// upload artwork · route to reviewers · track sign-off status<br>// zero re-typed addresses</p>
+  </header>
+
+  <div class="layout">
+
+    <!-- Sidebar: saved contacts -->
+    <aside class="hud console">
+      <span class="br-tr"></span><span class="br-bl"></span>
+      <h2>Approver Console</h2>
+      <p class="hint">// saved once, reused every send</p>
+      <ul id="contactList"></ul>
+      <div class="add-contact">
+        <input type="text" id="contactName" placeholder="Name">
+        <input type="email" id="contactEmail" placeholder="Email address">
+        <button class="btn btn-ghost btn-block" id="addContactBtn">+ Register approver</button>
+      </div>
+    </aside>
+
+    <!-- Main board -->
+    <main>
+      <div class="board-head">
+        <h2>Active Posters <span class="count" id="posterCount"></span></h2>
+        <button class="btn btn-cyan" id="addPosterBtn">+ Add poster</button>
+      </div>
+      <div id="posterGrid">
+        <p class="loading-note">// loading board data…</p>
+      </div>
+    </main>
+
+  </div>
+</div>
+
+<!-- Add / Edit poster modal -->
+<div class="overlay" id="posterOverlay">
+  <div class="modal">
+    <h3 id="posterModalTitle">Add poster</h3>
+    <p class="modal-sub">// upload the artwork and a short note for the reviewer</p>
+    <img id="posterPreview" class="preview-thumb" style="display:none;">
+    <div class="field">
+      <label for="posterTitle">Title</label>
+      <input type="text" id="posterTitle" placeholder="e.g. Summer Sale — Storefront Poster">
+    </div>
+    <div class="field">
+      <label for="posterFile">Image</label>
+      <input type="file" id="posterFile" accept="image/*">
+    </div>
+    <div class="field">
+      <label for="posterNotes">Notes (optional)</label>
+      <textarea id="posterNotes" rows="2" placeholder="Anything the approver should know"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="posterCancelBtn">Cancel</button>
+      <button class="btn btn-primary" id="posterSaveBtn">Save poster</button>
+    </div>
+  </div>
+</div>
+
+<!-- Send for approval modal -->
+<div class="overlay" id="sendOverlay">
+  <div class="modal">
+    <h3>Send for approval</h3>
+    <p class="modal-sub" id="sendPosterName"></p>
+
+    <div class="field">
+      <label>Route to</label>
+      <div class="check-list" id="sendContactList"></div>
+    </div>
+    <div class="field">
+      <label for="sendSubject">Subject</label>
+      <input type="text" id="sendSubject">
+    </div>
+    <div class="field">
+      <label for="sendBody">Message</label>
+      <textarea id="sendBody" rows="4"></textarea>
+    </div>
+    <p style="font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text-dim);line-height:1.5;margin:0 0 4px;">
+      // your email app can't auto-attach a file — clicking send downloads the poster first, just drag it into the email window that opens.
+    </p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="sendCancelBtn">Cancel</button>
+      <button class="btn btn-primary" id="sendConfirmBtn">Transmit →</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  let contacts = [];
+  let posters = [];
+  let editingPosterId = null;
+  let pendingImageData = null;
+  let sendPosterId = null;
+
+  const el = id => document.getElementById(id);
+  const toastEl = el('toast');
+  function showToast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(()=>toastEl.classList.remove('show'), 2200);
+  }
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+  function escapeHtml(s){
+    return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // ---------- storage ----------
+  async function loadAll(){
+    try{
+      const c = await window.storage.get('contacts', false);
+      contacts = c ? JSON.parse(c.value) : [];
+    }catch(e){ contacts = []; }
+    try{
+      const p = await window.storage.get('posters', false);
+      posters = p ? JSON.parse(p.value) : [];
+    }catch(e){ posters = []; }
+    renderContacts();
+    renderPosters();
+  }
+  async function saveContacts(){
+    try{
+      const r = await window.storage.set('contacts', JSON.stringify(contacts), false);
+      if(!r) showToast('Sync failed — approver list not saved.');
+    }catch(e){ showToast('Sync failed — approver list not saved.'); }
+  }
+  async function savePosters(){
+    try{
+      const r = await window.storage.set('posters', JSON.stringify(posters), false);
+      if(!r) showToast('Sync failed — poster not saved.');
+    }catch(e){ showToast('Sync failed — poster not saved.'); }
+  }
+
+  // ---------- contacts ----------
+  function renderContacts(){
+    const list = el('contactList');
+    if(contacts.length === 0){
+      list.innerHTML = '<p class="empty-note">// no approvers registered yet</p>';
+      return;
+    }
+    list.innerHTML = contacts.map(c => `
+      <li class="contact-row" data-id="${c.id}">
+        <span class="who">
+          <span class="name">${escapeHtml(c.name)}</span>
+          <span class="email">${escapeHtml(c.email)}</span>
+        </span>
+        <button class="icon-btn remove-contact" data-id="${c.id}" title="Remove">✕</button>
+      </li>
+    `).join('');
+  }
+
+  el('addContactBtn').addEventListener('click', async () => {
+    const name = el('contactName').value.trim();
+    const email = el('contactEmail').value.trim();
+    if(!name || !email){ showToast('Add a name and email first.'); return; }
+    if(!/^\S+@\S+\.\S+$/.test(email)){ showToast('That email looks off — check it and try again.'); return; }
+    contacts.push({id: uid(), name, email});
+    el('contactName').value = '';
+    el('contactEmail').value = '';
+    renderContacts();
+    await saveContacts();
+    showToast('Approver registered.');
+  });
+
+  el('contactList').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.remove-contact');
+    if(!btn) return;
+    contacts = contacts.filter(c => c.id !== btn.dataset.id);
+    renderContacts();
+    await saveContacts();
+  });
+
+  // ---------- posters ----------
+  function statusLabel(s){
+    return {draft:'Draft', sent:'Sent for approval', approved:'Approved', rejected:'Changes needed'}[s] || 'Draft';
+  }
+
+  function renderPosters(){
+    const grid = el('posterGrid');
+    el('posterCount').textContent = posters.length ? `[ ${posters.length} ]` : '';
+    if(posters.length === 0){
+      grid.innerHTML = `<div class="empty-board"><p class="big">// BOARD EMPTY</p><p>Add your first poster to start tracking approvals.</p></div>`;
+      return;
+    }
+    grid.innerHTML = posters.slice().reverse().map(p => `
+      <div class="ticket" data-id="${p.id}">
+        <div class="thumb-wrap">
+          <img class="thumb" src="${p.image}" alt="${escapeHtml(p.title)}">
+          <span class="stamp ${p.status}"><span class="sdot"></span>${statusLabel(p.status)}</span>
+        </div>
+        <div class="stub">
+          <p class="title">${escapeHtml(p.title)}</p>
+          <p class="meta">UPDATED ${new Date(p.updatedAt).toLocaleDateString()}</p>
+          ${p.notes ? `<p class="notes">${escapeHtml(p.notes)}</p>` : ''}
+          <div class="actions">
+            <button class="btn btn-cyan" data-action="send" data-id="${p.id}">Send</button>
+            <button class="btn btn-ghost" data-action="status" data-id="${p.id}">Status</button>
+            <button class="btn btn-ghost" data-action="edit" data-id="${p.id}">Edit</button>
+            <button class="btn btn-ghost" data-action="delete" data-id="${p.id}">Delete</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function resizeImage(file){
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('read failed'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('image decode failed'));
+        img.onload = () => {
+          const maxDim = 1400;
+          let {width, height} = img;
+          if(width > maxDim || height > maxDim){
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width*scale);
+            height = Math.round(height*scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.86));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Add / Edit modal
+  el('addPosterBtn').addEventListener('click', () => openPosterModal(null));
+
+  function openPosterModal(posterId){
+    editingPosterId = posterId;
+    pendingImageData = null;
+    const overlay = el('posterOverlay');
+    const existing = posters.find(p => p.id === posterId);
+    el('posterModalTitle').textContent = existing ? 'Edit poster' : 'Add poster';
+    el('posterTitle').value = existing ? existing.title : '';
+    el('posterNotes').value = existing ? (existing.notes||'') : '';
+    el('posterFile').value = '';
+    if(existing){
+      el('posterPreview').src = existing.image;
+      el('posterPreview').style.display = 'block';
+      pendingImageData = existing.image;
+    } else {
+      el('posterPreview').style.display = 'none';
+    }
+    overlay.classList.add('show');
+  }
+  function closePosterModal(){ el('posterOverlay').classList.remove('show'); }
+  el('posterCancelBtn').addEventListener('click', closePosterModal);
+
+  el('posterFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if(!file) return;
+    try{
+      pendingImageData = await resizeImage(file);
+      el('posterPreview').src = pendingImageData;
+      el('posterPreview').style.display = 'block';
+    }catch(err){ showToast("Couldn't read that image, try another file."); }
+  });
+
+  el('posterSaveBtn').addEventListener('click', async () => {
+    const t = el('posterTitle').value.trim();
+    const notes = el('posterNotes').value.trim();
+    if(!t){ showToast('Give the poster a title.'); return; }
+    if(!pendingImageData){ showToast('Add an image for this poster.'); return; }
+
+    if(editingPosterId){
+      const p = posters.find(p => p.id === editingPosterId);
+      p.title = t; p.notes = notes; p.image = pendingImageData; p.updatedAt = Date.now();
+    } else {
+      posters.push({id: uid(), title: t, notes, image: pendingImageData, status:'draft', updatedAt: Date.now()});
+    }
+    renderPosters();
+    closePosterModal();
+    await savePosters();
+    showToast('Poster saved.');
+  });
+
+  // grid actions
+  el('posterGrid').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if(!btn) return;
+    const id = btn.dataset.id;
+    const action = btn.dataset.action;
+    if(action === 'edit') openPosterModal(id);
+    if(action === 'delete') deletePoster(id);
+    if(action === 'send') openSendModal(id);
+    if(action === 'status') cycleStatus(id);
+  });
+
+  async function deletePoster(id){
+    posters = posters.filter(p => p.id !== id);
+    renderPosters();
+    await savePosters();
+    showToast('Poster removed.');
+  }
+
+  const statusOrder = ['draft','sent','approved','rejected'];
+  async function cycleStatus(id){
+    const p = posters.find(p => p.id === id);
+    const next = statusOrder[(statusOrder.indexOf(p.status)+1) % statusOrder.length];
+    p.status = next;
+    p.updatedAt = Date.now();
+    renderPosters();
+    await savePosters();
+  }
+
+  // ---------- send for approval ----------
+  function openSendModal(id){
+    sendPosterId = id;
+    const p = posters.find(p => p.id === id);
+    el('sendPosterName').textContent = `// ${p.title}`;
+    el('sendSubject').value = `Approval needed: ${p.title}`;
+    el('sendBody').value = `Hi,\n\nCould you take a look at the attached poster ("${p.title}") and let me know if it's approved or needs changes?\n\n${p.notes ? 'Notes: ' + p.notes + '\n\n' : ''}Thanks!`;
+    const list = el('sendContactList');
+    if(contacts.length === 0){
+      list.innerHTML = '<p class="empty-note">// no approvers registered — add one in the console first</p>';
+    } else {
+      list.innerHTML = contacts.map(c => `
+        <label class="check-row">
+          <input type="checkbox" value="${escapeHtml(c.email)}" data-name="${escapeHtml(c.name)}">
+          ${escapeHtml(c.name)} <span style="color:var(--text-dim)">(${escapeHtml(c.email)})</span>
+        </label>
+      `).join('');
+    }
+    el('sendOverlay').classList.add('show');
+  }
+  el('sendCancelBtn').addEventListener('click', () => el('sendOverlay').classList.remove('show'));
+
+  el('sendConfirmBtn').addEventListener('click', async () => {
+    const checked = Array.from(el('sendContactList').querySelectorAll('input[type=checkbox]:checked'));
+    if(checked.length === 0){ showToast('Pick at least one approver.'); return; }
+    const p = posters.find(p => p.id === sendPosterId);
+    const recipients = checked.map(c => c.value).join(',');
+    const subject = el('sendSubject').value;
+    const body = el('sendBody').value;
+
+    const a = document.createElement('a');
+    a.href = p.image;
+    const safeName = p.title.replace(/[^a-z0-9]+/gi,'_').slice(0,40) || 'poster';
+    a.download = `${safeName}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    const mailto = `mailto:${encodeURIComponent(recipients).replace(/%2C/g,',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.location.href = mailto;
+
+    p.status = 'sent';
+    p.updatedAt = Date.now();
+    renderPosters();
+    await savePosters();
+    el('sendOverlay').classList.remove('show');
+    showToast('Image downloaded — drag it into the email that opened.');
+  });
+
+  loadAll();
+})();
+</script>
+</body>
+</html>
